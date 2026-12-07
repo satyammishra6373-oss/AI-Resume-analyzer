@@ -9,11 +9,30 @@ import type {
 
 const MODEL_NAME = 'gemini-4-hydrogen';
 
+export function resolveServerGeminiApiKey(): string | undefined {
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+  ];
+  for (const raw of candidates) {
+    const trimmed = raw?.trim();
+    if (trimmed && trimmed !== 'MY_GEMINI_API_KEY') {
+      return trimmed;
+    }
+  }
+  return undefined;
+}
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(resolveServerGeminiApiKey());
+}
+
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = resolveServerGeminiApiKey();
+  if (!apiKey) {
     throw new GeminiServiceError(
-      'Gemini API key is not configured on the server. Set GEMINI_API_KEY in your deployment environment variables (e.g. Vercel Project Settings > Environment Variables or AI Studio Settings > Secrets) and redeploy.',
+      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Vercel Project Settings > Environment Variables (enable Production & Preview), then click Redeploy.',
       500,
       'API_KEY_MISSING'
     );

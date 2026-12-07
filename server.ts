@@ -3,7 +3,11 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import multer from 'multer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeResumeWithGemini, GeminiServiceError } from './server/geminiAnalyzer.ts';
+import {
+  analyzeResumeWithGemini,
+  GeminiServiceError,
+  isGeminiConfigured,
+} from './server/geminiAnalyzer.ts';
 import { extractPdfTextFromBytes, MAX_PDF_BYTES } from './server/pdfExtractor.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -35,10 +39,7 @@ async function createApp() {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    const configured =
-      Boolean(process.env.GEMINI_API_KEY?.trim()) &&
-      process.env.GEMINI_API_KEY?.trim() !== 'MY_GEMINI_API_KEY';
-    res.json({ status: 'ok', geminiConfigured: configured });
+    res.json({ status: 'ok', geminiConfigured: isGeminiConfigured() });
   });
 
   app.post(
