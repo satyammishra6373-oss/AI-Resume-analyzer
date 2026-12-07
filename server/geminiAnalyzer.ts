@@ -13,7 +13,7 @@ function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new GeminiServiceError(
-      'Gemini API key is not configured on the server. Please configure GEMINI_API_KEY in Settings > Secrets.',
+      'Gemini API key is not configured on the server. Set GEMINI_API_KEY in your deployment environment variables (e.g. Vercel Project Settings > Environment Variables or AI Studio Settings > Secrets) and redeploy.',
       500,
       'API_KEY_MISSING'
     );
@@ -330,10 +330,9 @@ CRITICAL GROUNDING & HONESTY RULES:
     'Produce a complete, accurate, structured JSON analysis following the response schema.',
   ].join('\n\n');
 
-  const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
-    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW },
-    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW },
-    { model: 'gemini-3.1-flash-lite' },
+  const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel; timeoutMs: number }> = [
+    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW, timeoutMs: 28000 },
+    { model: 'gemini-3.1-flash-lite', timeoutMs: 24000 },
   ];
 
   let lastError: unknown;
@@ -355,8 +354,13 @@ CRITICAL GROUNDING & HONESTY RULES:
         }),
         new Promise<never>((_, reject) =>
           setTimeout(
-            () => reject(new Error('Gemini analysis request timed out after 45 seconds.')),
-            45000
+            () =>
+              reject(
+                new Error(
+                  `Gemini analysis request timed out after ${Math.round(current.timeoutMs / 1000)} seconds.`
+                )
+              ),
+            current.timeoutMs
           )
         ),
       ]);
@@ -388,7 +392,7 @@ CRITICAL GROUNDING & HONESTY RULES:
 
       if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
         throw new GeminiServiceError(
-          'Gemini API key was rejected. Please verify GEMINI_API_KEY in Settings > Secrets.',
+          'Gemini API key was rejected. Please verify your GEMINI_API_KEY environment variable and redeploy.',
           403,
           'API_KEY_INVALID'
         );

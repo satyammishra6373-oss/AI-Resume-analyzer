@@ -18,7 +18,7 @@ interface UploadResumeViewProps {
   onAnalysisComplete: (result: ResumeAnalysisResult) => void;
 }
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const SUGGESTED_ROLES = [
   'Frontend Developer',
   'Full-Stack Engineer',
@@ -72,7 +72,7 @@ export function UploadResumeView({ onAnalysisComplete }: UploadResumeViewProps) 
     }
 
     if (file.size > MAX_FILE_BYTES) {
-      setErrorMessage('File size exceeds the 5 MB limit. Please upload a smaller PDF.');
+      setErrorMessage('File size exceeds the 4 MB limit. Please upload a smaller PDF.');
       return;
     }
 
@@ -155,14 +155,37 @@ export function UploadResumeView({ onAnalysisComplete }: UploadResumeViewProps) 
         });
       }
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        analysis?: ResumeAnalysisResult;
-        error?: string;
-      };
+      const rawBody = await response.text();
+      let payload: { analysis?: ResumeAnalysisResult; error?: string } = {};
+      if (rawBody) {
+        try {
+          payload = JSON.parse(rawBody) as { analysis?: ResumeAnalysisResult; error?: string };
+        } catch {
+          payload = {};
+        }
+      }
 
       if (!response.ok || !payload.analysis) {
+        if (payload.error) {
+          throw new Error(payload.error);
+        }
+        if (response.status === 404) {
+          throw new Error(
+            'Analysis API endpoint (/api/analyze) was not found. Ensure the /api functions and vercel.json are deployed together.'
+          );
+        }
+        if (response.status === 413) {
+          throw new Error(
+            'The uploaded PDF exceeds the 4 MB server payload limit. Please upload a smaller PDF or paste your resume text.'
+          );
+        }
+        if (response.status === 504) {
+          throw new Error(
+            'The server timed out waiting for analysis (HTTP 504). Please try again or paste shorter resume text.'
+          );
+        }
         throw new Error(
-          payload.error || 'Unable to complete resume analysis. Please try again.'
+          `Unable to complete resume analysis (HTTP ${response.status || 'error'}). Please verify GEMINI_API_KEY is set on your server and try again.`
         );
       }
 
@@ -281,7 +304,7 @@ export function UploadResumeView({ onAnalysisComplete }: UploadResumeViewProps) 
                 1. Provide Your Resume
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                PDF up to 5 MB or plain text · Processed securely in memory
+                PDF up to 4 MB or plain text · Processed securely in memory
               </p>
             </div>
 
@@ -361,7 +384,7 @@ export function UploadResumeView({ onAnalysisComplete }: UploadResumeViewProps) 
                     Drop your PDF resume here, or click to browse
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Text-selectable PDF files only · Maximum size 5 MB
+                    Text-selectable PDF files only · Maximum size 4 MB
                   </p>
                 </div>
               ) : (

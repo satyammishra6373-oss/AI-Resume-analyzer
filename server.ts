@@ -3,15 +3,13 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import multer from 'multer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extractText, getDocumentProxy } from 'unpdf';
 import { analyzeResumeWithGemini, GeminiServiceError } from './server/geminiAnalyzer.ts';
+import { extractPdfTextFromBytes, MAX_PDF_BYTES } from './server/pdfExtractor.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
-const MAX_PDF_PAGES = 20;
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -29,49 +27,6 @@ const upload = multer({
     cb(null, true);
   },
 });
-
-async function extractPdfTextSafely(buffer: Buffer): Promise<{ text: string; pageCount: number }> {
-  // Verify %PDF- magic header to prevent spoofed file extensions
-  const header = buffer.subarray(0, 5).toString('ascii');
-  if (!header.startsWith('%PDF-')) {
-    throw new GeminiServiceError(
-      'The uploaded file is not a valid PDF document. Please upload a real PDF or paste your resume text.',
-      400,
-      'INVALID_PDF_HEADER'
-    );
-  }
-
-  const extractionTask = async () => {
-    const pdf = await getDocumentProxy(new Uint8Array(buffer), {
-      maxImageSize: 16_777_216,
-    });
-    const totalPages = pdf.numPages || 1;
-    if (totalPages > MAX_PDF_PAGES) {
-      throw new GeminiServiceError(
-        `PDF exceeds the maximum allowed ${MAX_PDF_PAGES} pages (received ${totalPages}).`,
-        400,
-        'PDF_TOO_MANY_PAGES'
-      );
-    }
-    const result = await extractText(pdf, { mergePages: true });
-    const text = Array.isArray(result.text) ? result.text.join('\n') : String(result.text ?? '');
-    return { text: text.trim(), pageCount: result.totalPages || totalPages };
-  };
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => {
-      reject(
-        new GeminiServiceError(
-          'PDF text extraction timed out. Try exporting a simpler text-based PDF or paste the text directly.',
-          408,
-          'PDF_TIMEOUT'
-        )
-      );
-    }, 15000);
-  });
-
-  return Promise.race([extractionTask(), timeoutPromise]);
-}
 
 async function createApp() {
   const app = express();
@@ -93,7 +48,7 @@ async function createApp() {
         if (err instanceof multer.MulterError) {
           if (err.code === 'LIMIT_FILE_SIZE') {
             res.status(400).json({
-              error: 'PDF file exceeds the 5 MB size limit. Please upload a smaller file.',
+              error: 'PDF file exceeds the 4 MB size limit. Please upload a smaller file.',
             });
             return;
           }
@@ -134,7 +89,7 @@ async function createApp() {
         if (req.file) {
           sourceType = 'pdf';
           fileName = path.basename(req.file.originalname || 'resume.pdf');
-          const extracted = await extractPdfTextSafely(req.file.buffer);
+          const extracted = await extractPdfTextFromBytes(new Uint8Array(req.file.buffer));
           finalResumeText = extracted.text;
           pageCount = extracted.pageCount;
 
