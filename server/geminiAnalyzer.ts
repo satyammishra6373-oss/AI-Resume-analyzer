@@ -16,7 +16,7 @@ export function resolveServerGeminiApiKey(): string | undefined {
     process.env.GOOGLE_GENERATIVE_AI_API_KEY,
   ];
   for (const raw of candidates) {
-    const trimmed = raw?.trim();
+    const trimmed = raw?.trim().replace(/^["']|["']$/g, '').trim();
     if (trimmed && trimmed !== 'MY_GEMINI_API_KEY') {
       return trimmed;
     }
@@ -32,7 +32,7 @@ function getGeminiClient(): GoogleGenAI {
   const apiKey = resolveServerGeminiApiKey();
   if (!apiKey) {
     throw new GeminiServiceError(
-      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Vercel Project Settings > Environment Variables (enable Production & Preview), then click Redeploy.',
+      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Google AI Studio (Settings > Secrets) or in Vercel (Project Settings > Environment Variables, then Redeploy).',
       500,
       'API_KEY_MISSING'
     );
@@ -335,7 +335,8 @@ CRITICAL GROUNDING & HONESTY RULES:
    - "matched": clearly demonstrated in the resume
    - "partial": mentioned superficially or indirectly related, needing stronger evidence
    - "missing": required for the target role/JD but absent from the resume
-6. For careerRoadmap, always return exactly 3 stages in order: "Beginner", "Intermediate", and "Advanced", tailored to bridge the candidate's actual current level to the target role.`;
+6. For careerRoadmap, always return exactly 3 stages in order: "Beginner", "Intermediate", and "Advanced", tailored to bridge the candidate's actual current level to the target role.
+7. Keep descriptions, rationales, and array items concise (1–2 crisp sentences each) so the JSON response is focused and easy to scan.`;
 
   const trimmedResume = input.resumeText.slice(0, 32000);
   const trimmedJD = input.jobDescription?.trim().slice(0, 12000) || '';
@@ -350,8 +351,8 @@ CRITICAL GROUNDING & HONESTY RULES:
   ].join('\n\n');
 
   const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel; timeoutMs: number }> = [
-    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW, timeoutMs: 28000 },
-    { model: 'gemini-3.1-flash-lite', timeoutMs: 24000 },
+    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW, timeoutMs: 36000 },
+    { model: 'gemini-3.1-flash-lite', timeoutMs: 20000 },
   ];
 
   let lastError: unknown;
@@ -409,9 +410,14 @@ CRITICAL GROUNDING & HONESTY RULES:
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
 
-      if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
+      if (
+        msg.includes('API_KEY_INVALID') ||
+        msg.includes('API key not valid') ||
+        msg.includes('PERMISSION_DENIED') ||
+        msg.includes('403')
+      ) {
         throw new GeminiServiceError(
-          'Gemini API key was rejected. Please verify your GEMINI_API_KEY environment variable and redeploy.',
+          'Gemini API key was rejected. Please verify GEMINI_API_KEY in Google AI Studio (Settings > Secrets) or Vercel Environment Variables.',
           403,
           'API_KEY_INVALID'
         );

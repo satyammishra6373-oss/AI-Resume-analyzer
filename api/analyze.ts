@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { analyzeResumeWithGemini, GeminiServiceError } from '../server/geminiAnalyzer.ts';
 import { extractPdfTextFromBytes, MAX_PDF_BYTES } from '../server/pdfExtractor.ts';
 
