@@ -330,18 +330,27 @@ CRITICAL GROUNDING & HONESTY RULES:
     'Produce a complete, accurate, structured JSON analysis following the response schema.',
   ].join('\n\n');
 
+  const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
+    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW },
+    { model: MODEL_NAME, thinkingLevel: ThinkingLevel.LOW },
+    { model: 'gemini-3.1-flash-lite' },
+  ];
+
   let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let idx = 0; idx < attempts.length; idx++) {
+    const current = attempts[idx];
     try {
       const response = await Promise.race([
         ai.models.generateContent({
-          model: MODEL_NAME,
+          model: current.model,
           contents: prompt,
           config: {
             systemInstruction,
             responseMimeType: 'application/json',
             responseSchema: analysisResponseSchema,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            ...(current.thinkingLevel
+              ? { thinkingConfig: { thinkingLevel: current.thinkingLevel } }
+              : {}),
           },
         }),
         new Promise<never>((_, reject) =>
@@ -385,32 +394,38 @@ CRITICAL GROUNDING & HONESTY RULES:
         );
       }
 
-      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
-        if (attempt < 2) {
-          await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-          continue;
-        }
-        throw new GeminiServiceError(
-          'Gemini API rate limit or quota reached. Please wait a moment and try again, or check your API quota in Settings > Secrets.',
-          429,
-          'RATE_LIMITED'
-        );
-      }
-
       if (err instanceof GeminiServiceError && err.statusCode < 500) {
         throw err;
       }
 
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      const hasMoreAttempts = idx < attempts.length - 1;
+      if (hasMoreAttempts) {
+        const delayMs = msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429') ? 1500 : 900;
+        await new Promise((r) => setTimeout(r, delayMs));
         continue;
       }
     }
   }
 
-  const finalMessage =
+  const rawFinal =
     lastError instanceof Error ? lastError.message : 'Unexpected error while analyzing resume.';
-  throw new GeminiServiceError(finalMessage, 502, 'GEMINI_UPSTREAM_FAILURE');
+  let friendlyMessage = rawFinal;
+  let finalStatus = 502;
+  let finalCode = 'GEMINI_UPSTREAM_FAILURE';
+
+  if (rawFinal.includes('RESOURCE_EXHAUSTED') || rawFinal.includes('429')) {
+    friendlyMessage =
+      'Gemini API rate limit or quota reached. Please wait a moment and try again, or check your billing quota in Settings > Secrets.';
+    finalStatus = 429;
+    finalCode = 'RATE_LIMITED';
+  } else if (rawFinal.includes('503') || rawFinal.includes('UNAVAILABLE')) {
+    friendlyMessage =
+      'Gemini is temporarily experiencing high demand (503). Please wait a few seconds and click Analyze My Resume again.';
+    finalStatus = 503;
+    finalCode = 'SERVICE_UNAVAILABLE';
+  }
+
+  throw new GeminiServiceError(friendlyMessage, finalStatus, finalCode);
 }
 
 function validateAndNormalizeResult(

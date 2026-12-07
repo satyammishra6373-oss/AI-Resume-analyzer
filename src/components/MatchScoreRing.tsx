@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import type { ThemeMode } from '../utils/theme';
 
 interface MatchScoreRingProps {
   score: number;
   size?: number;
   strokeWidth?: number;
   label?: string;
+  theme?: ThemeMode;
 }
 
 export function MatchScoreRing({
@@ -12,6 +14,7 @@ export function MatchScoreRing({
   size = 148,
   strokeWidth = 11,
   label = 'Match Score',
+  theme = 'dark',
 }: MatchScoreRingProps) {
   const [animatedScore, setAnimatedScore] = useState(0);
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
@@ -48,18 +51,34 @@ export function MatchScoreRing({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (animatedScore / 100) * circumference;
 
+  const isDark = theme === 'dark';
   const strokeColor =
-    clamped >= 75 ? '#22C55E' : clamped >= 50 ? '#8B5CF6' : '#F59E0B';
+    clamped >= 75
+      ? isDark
+        ? '#22C55E'
+        : '#16A34A'
+      : clamped >= 50
+      ? isDark
+        ? '#8B5CF6'
+        : '#6D28D9'
+      : isDark
+      ? '#F59E0B'
+      : '#D97706';
+
+  const trackColor = isDark ? '#1E293B' : '#E2E8F0';
 
   return (
-    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
       <svg width={size} height={size} className="-rotate-90" aria-label={`${label}: ${clamped}%`}>
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#1E293B"
+          stroke={trackColor}
           strokeWidth={strokeWidth}
         />
         <circle
@@ -76,10 +95,12 @@ export function MatchScoreRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="font-mono text-3xl font-bold tracking-tight text-white tabular-nums">
+        <span className="font-mono text-3xl font-bold tracking-tight text-slate-900 dark:text-white tabular-nums">
           {animatedScore}%
         </span>
-        <span className="text-[11px] font-medium text-slate-400 mt-0.5">{label}</span>
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+          {label}
+        </span>
       </div>
     </div>
   );
